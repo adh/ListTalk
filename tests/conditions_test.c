@@ -149,6 +149,45 @@ static LT_Value throwing_handler_impl(LT_Value arguments,
     LT_throw(condition, LT_TRUE);
 }
 
+static int g_uncaught_handler_calls = 0;
+
+static LT_Value uncaught_throw_handler_impl(
+    LT_Value arguments,
+    LT_Value invocation_context_kind,
+    LT_Value invocation_context_data,
+    LT_TailCallUnwindMarker* tail_call_unwind_marker
+){
+    LT_Value cursor = arguments;
+    LT_Value condition;
+    (void)invocation_context_kind;
+    (void)invocation_context_data;
+    (void)tail_call_unwind_marker;
+
+    LT_OBJECT_ARG(cursor, condition);
+    LT_ARG_END(cursor);
+    g_uncaught_handler_calls++;
+    /* No LT_CATCH frame matches this tag anywhere up the stack. */
+    LT_throw(LT_Symbol_new("uncaught-tag-from-handler"), LT_TRUE);
+}
+
+static LT_Value debugger_catch_hook_impl(
+    LT_Value arguments,
+    LT_Value invocation_context_kind,
+    LT_Value invocation_context_data,
+    LT_TailCallUnwindMarker* tail_call_unwind_marker
+){
+    LT_Value cursor = arguments;
+    LT_Value condition;
+    (void)invocation_context_kind;
+    (void)invocation_context_data;
+    (void)tail_call_unwind_marker;
+
+    LT_OBJECT_ARG(cursor, condition);
+    LT_OBJECT_ARG(cursor, g_debugger_hook_original);
+    LT_ARG_END(cursor);
+    LT_throw(LT_Symbol_new("debugger-caught"), condition);
+}
+
 static LT_Value catch_error_handler_impl(LT_Value arguments,
                                          LT_Value invocation_context_kind,
                                          LT_Value invocation_context_data,
@@ -1255,6 +1294,45 @@ static int test_debugger_hook_is_scoped_and_disabled_during_invocation(void){
     );
 }
 
+static int test_uncaught_throw_inside_handler_reaches_debugger_once(void){
+    LT_Value tag = LT_Symbol_new("debugger-caught");
+    LT_Value caught = LT_NIL;
+    LT_Value handler = LT_Primitive_new(
+        "uncaught-throw-handler",
+        "(condition)",
+        "Throws a tag that no catch frame matches.",
+        uncaught_throw_handler_impl
+    );
+    LT_Value hook = LT_Primitive_new(
+        "debugger-catch-hook",
+        "(condition original-hook)",
+        "Throws the debugger-caught tag from the debugger hook.",
+        debugger_catch_hook_impl
+    );
+
+    g_uncaught_handler_calls = 0;
+    g_debugger_hook_original = LT_NIL;
+
+    LT_CATCH(tag, caught, {
+        LT_WITH_DEBUGGER_HOOK(hook, {
+            LT_HANDLER_BIND(handler, {
+                LT_error("boom");
+            });
+        });
+    });
+
+    if (expect(
+            caught != LT_NIL,
+            "uncaught throw inside handler reaches the debugger hook"
+        )){
+        return 1;
+    }
+    return expect(
+        g_uncaught_handler_calls == 1,
+        "handler ran exactly once (signalling did not recurse)"
+    );
+}
+
 int main(void){
     int failures = 0;
 
@@ -1287,6 +1365,7 @@ int main(void){
     failures += test_system_error_preserves_errno_and_strerror_message();
     failures += test_filestream_open_failure_signals_system_error();
     failures += test_debugger_hook_is_scoped_and_disabled_during_invocation();
+    failures += test_uncaught_throw_inside_handler_reaches_debugger_once();
 
     if (failures == 0){
         puts("conditions tests passed");

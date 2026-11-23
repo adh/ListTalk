@@ -8,12 +8,36 @@
 #include <ListTalk/utils.h>
 
 void LT_signal(LT_Value condition){
-    LT_ConditionHandlerFrame* frame = LT__condition_handler_stack;
+    LT_ThreadState* state = LT_thread_state();
+    LT_ConditionHandlerFrame* frame;
 
-    while (frame != NULL){
-        (void)LT_apply(frame->handler, LT_cons(condition, LT_NIL), LT_NIL, LT_NIL, NULL);
-        frame = frame->previous;
+    if (state->signaling){
+        /* A condition signaled while handlers are already running (for
+         * example an uncaught throw from inside a handler) must not
+         * re-enter the handler stack, or signalling would recurse
+         * forever. Skip handler dispatch; the caller falls through to
+         * the debugger. */
+        return;
     }
+    state->signaling = 1;
+    LT_UNWIND_PROTECT(
+        {
+            frame = LT__condition_handler_stack;
+            while (frame != NULL){
+                (void)LT_apply(
+                    frame->handler,
+                    LT_cons(condition, LT_NIL),
+                    LT_NIL,
+                    LT_NIL,
+                    NULL
+                );
+                frame = frame->previous;
+            }
+        },
+        {
+            state->signaling = 0;
+        }
+    );
 }
 
 void LT_set_debugger_hook(LT_Value hook){

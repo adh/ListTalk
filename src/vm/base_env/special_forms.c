@@ -370,7 +370,14 @@ static LT_FoldQuasiquoteResult fold_quasiquote_template(
         LT_ListBuilder* builder = LT_ListBuilder_new();
         LT_Value cursor = expression;
 
-        while (LT_Pair_p(cursor)){
+        /* A pair-valued tail that is itself an unquote/unquote-splicing/
+         * quasiquote form (e.g. `(a . ,x) reads as (a unquote x)) is a
+         * tail, not a sequence of elements; stop the element loop and let
+         * the tail handling below walk it as a form. */
+        while (LT_Pair_p(cursor)
+                && !is_listtalk_named_symbol(LT_car(cursor), "unquote")
+                && !is_listtalk_named_symbol(LT_car(cursor), "unquote-splicing")
+                && !is_listtalk_named_symbol(LT_car(cursor), "quasiquote")){
             LT_FoldQuasiquoteResult item = fold_quasiquote_template(
                 LT_car(cursor),
                 environment,

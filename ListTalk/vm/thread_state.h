@@ -33,6 +33,7 @@ struct LT_ThreadState_s {
     LT_Value debugger_hook;
     _Atomic LT_Value pending_signal;
     int current_package_is_set;
+    int signaling;
 };
 
 extern _Thread_local LT_ThreadState* LT__thread_state;

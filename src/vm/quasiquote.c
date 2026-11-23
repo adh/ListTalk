@@ -135,7 +135,14 @@ static LT_QuasiquoteResult quasiquote_walk(
         LT_ListBuilder* builder = LT_ListBuilder_new();
         LT_Value cursor = expression;
 
-        while (LT_Pair_p(cursor)){
+        /* A pair-valued tail that is itself an unquote/unquote-splicing/
+         * quasiquote form (e.g. `(a . ,x) reads as (a unquote x)) is a
+         * tail, not a sequence of elements; stop the element loop and let
+         * the tail handling below walk it as a form. */
+        while (LT_Pair_p(cursor)
+                && !symbol_is_listtalk_name(LT_car(cursor), "unquote")
+                && !symbol_is_listtalk_name(LT_car(cursor), "unquote-splicing")
+                && !symbol_is_listtalk_name(LT_car(cursor), "quasiquote")){
             LT_QuasiquoteResult item = quasiquote_walk(
                 LT_car(cursor),
                 environment,
