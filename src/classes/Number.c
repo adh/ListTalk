@@ -210,7 +210,15 @@ char* LT_Number_to_string(LT_Value value){
         return LT_StringBuilder_value(builder);
     }
     if (LT_Float_p(value)){
-        return LT_sprintf("%.17g", LT_Float_value(value));
+        double number = LT_Float_value(value);
+
+        if (isnan(number)){
+            return LT_sprintf("+nan.0");
+        }
+        if (isinf(number)){
+            return LT_sprintf(number > 0 ? "+inf.0" : "-inf.0");
+        }
+        return LT_sprintf("%.17g", number);
     }
     if (value_is_exact_complex(value)){
         LT_StringBuilder* builder = LT_StringBuilder_new();

@@ -35,6 +35,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 typedef struct LT_FileReaderStream_s {
     LT_ReaderStream base;
@@ -703,10 +704,54 @@ static int token_looks_float(const char* token){
     return 0;
 }
 
+static int parse_special_float_token(const char* token, LT_Value* value){
+    /* R7RS special float literals: +inf.0, -inf.0, +nan.0, -nan.0,
+     * case-insensitive. */
+    if (strcasecmp(token, "+inf.0") == 0){
+        *value = LT_Float_new(INFINITY);
+        return 1;
+    }
+    if (strcasecmp(token, "-inf.0") == 0){
+        *value = LT_Float_new(-INFINITY);
+        return 1;
+    }
+    if (strcasecmp(token, "+nan.0") == 0 || strcasecmp(token, "-nan.0") == 0){
+        *value = LT_Float_new((double)NAN);
+        return 1;
+    }
+    return 0;
+}
+
+static int parse_radix_prefixed_token(const char* token, LT_Value* value){
+    /* R7RS radix prefix: <digits>#<digits>, e.g. 2#1010 or 36#ZZ. */
+    const char* hash = strchr(token, '#');
+    const char* cursor;
+    char* end = NULL;
+    unsigned long radix;
+
+    if (hash == NULL || hash == token){
+        return 0;
+    }
+    for (cursor = token; cursor < hash; cursor++){
+        if (!isdigit((unsigned char)*cursor)){
+            return 0;
+        }
+    }
+    errno = 0;
+    radix = strtoul(token, &end, 10);
+    if (errno != 0 || end != hash || radix < 2 || radix > 36){
+        return 0;
+    }
+    return LT_Number_parse_token_with_radix(hash + 1, (unsigned int)radix, value);
+}
+
 static int parse_float_token(const char* token, LT_Value* value){
     char* end = NULL;
     double parsed;
 
+    if (parse_special_float_token(token, value)){
+        return 1;
+    }
     if (!token_looks_float(token)){
         return 0;
     }
@@ -963,6 +1008,9 @@ static LT_Value read_atom(LT_Reader* reader, int first, LT_ReaderStream* stream)
         return value;
     }
     if (!token_result.has_symbol_quoting && parse_complex_polar_token(token, &value)){
+        return value;
+    }
+    if (!token_result.has_symbol_quoting && parse_radix_prefixed_token(token, &value)){
         return value;
     }
     if (!token_result.has_symbol_quoting

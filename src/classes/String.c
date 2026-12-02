@@ -2217,7 +2217,7 @@ static char* String_format_decimal_cstr(LT_Value value){
         LT_type_error(value, &LT_RealNumber_class);
     }
 
-    if (LT_Integer_value_p(value)){
+    if (LT_Integer_value_p(value) || LT_Float_p(value)){
         return LT_Number_to_string(value);
     }
 
