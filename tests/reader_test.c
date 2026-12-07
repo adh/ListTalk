@@ -879,6 +879,87 @@ static int test_dispatch_explicit_radix_number(void){
     );
 }
 
+static int test_radix_prefixed_number_literals(void){
+    LT_Value binary = read_one("2#1010");
+    LT_Value base36 = read_one("36#ZZ");
+    LT_Value hex = read_one("16#ff");
+    int failed = 0;
+
+    failed += expect(
+        LT_Value_is_fixnum(binary) && LT_SmallInteger_value(binary) == 10,
+        "2#1010 reads as binary 10"
+    );
+    failed += expect(
+        LT_Value_is_fixnum(base36) && LT_SmallInteger_value(base36) == 1295,
+        "36#ZZ reads as base-36 1295"
+    );
+    failed += expect(
+        LT_Value_is_fixnum(hex) && LT_SmallInteger_value(hex) == 255,
+        "16#ff reads as hexadecimal 255"
+    );
+    return failed;
+}
+
+static int test_invalid_radix_prefixes_stay_symbols(void){
+    return expect(
+        LT_Symbol_p(read_one("1#2"))
+            && LT_Symbol_p(read_one("2#1.5"))
+            && LT_Symbol_p(read_one("foo#bar")),
+        "invalid radix prefixes read as symbols"
+    );
+}
+
+static int test_special_float_literals(void){
+    LT_Value pos_inf = read_one("+inf.0");
+    LT_Value neg_inf = read_one("-inf.0");
+    LT_Value nan = read_one("+nan.0");
+    LT_Value upper = read_one("+INF.0");
+    int failed = 0;
+
+    failed += expect(
+        LT_Float_p(pos_inf) && isinf(LT_Float_value(pos_inf)) > 0,
+        "+inf.0 reads as positive infinity"
+    );
+    failed += expect(
+        LT_Float_p(neg_inf) && LT_Float_value(neg_inf) == -INFINITY,
+        "-inf.0 reads as negative infinity"
+    );
+    failed += expect(
+        LT_Float_p(nan) && isnan(LT_Float_value(nan)),
+        "+nan.0 reads as NaN"
+    );
+    failed += expect(
+        LT_Float_p(upper) && isinf(LT_Float_value(upper)) > 0,
+        "special float literals are case-insensitive"
+    );
+    return failed;
+}
+
+static int test_nonfinite_float_prints_readable_literal(void){
+    LT_Value reread;
+    int failed = 0;
+
+    failed += expect(
+        strcmp(LT_Number_to_string(LT_Float_new(INFINITY)), "+inf.0") == 0,
+        "positive infinity prints as +inf.0"
+    );
+    failed += expect(
+        strcmp(LT_Number_to_string(LT_Float_new(-INFINITY)), "-inf.0") == 0,
+        "negative infinity prints as -inf.0"
+    );
+    failed += expect(
+        strcmp(LT_Number_to_string(LT_Float_new((double)NAN)), "+nan.0") == 0,
+        "NaN prints as +nan.0"
+    );
+
+    reread = read_one(debug_string_for_value(read_one("-inf.0")));
+    failed += expect(
+        LT_Float_p(reread) && LT_Float_value(reread) == -INFINITY,
+        "printed -inf.0 reads back as negative infinity"
+    );
+    return failed;
+}
+
 static int test_dispatch_argument_rejected_for_non_argument_macro(void){
     LT_Value value = read_one_catch_error("#2x2a");
 
@@ -2397,6 +2478,10 @@ int main(void){
     failures += test_dispatch_octal_number();
     failures += test_dispatch_hex_fraction();
     failures += test_dispatch_explicit_radix_number();
+    failures += test_radix_prefixed_number_literals();
+    failures += test_invalid_radix_prefixes_stay_symbols();
+    failures += test_special_float_literals();
+    failures += test_nonfinite_float_prints_readable_literal();
     failures += test_dispatch_argument_rejected_for_non_argument_macro();
     failures += test_rectangular_complex_literal();
     failures += test_pure_imaginary_complex_literal();
